@@ -40,7 +40,8 @@ CREATE TABLE IF NOT EXISTS access_grants (
   granted_at    INTEGER NOT NULL,
   expires_at    INTEGER NOT NULL,
   revoked_at    INTEGER,
-  expiry_logged INTEGER NOT NULL DEFAULT 0
+  expiry_logged INTEGER NOT NULL DEFAULT 0,
+  last_seen_at  INTEGER
 );
 CREATE INDEX IF NOT EXISTS idx_grants_user ON access_grants(user_id, expires_at);
 CREATE TABLE IF NOT EXISTS audit_log (
@@ -52,6 +53,16 @@ CREATE TABLE IF NOT EXISTS audit_log (
   detail   TEXT
 );
 `);
+
+// Migrations for databases created before these columns existed.
+const addColumn = (table: string, column: string, def: string) => {
+  if (!(db.prepare(`PRAGMA table_info(${table})`).all() as any[]).some((c) => c.name === column))
+    db.exec(`ALTER TABLE ${table} ADD COLUMN ${column} ${def}`);
+};
+addColumn("access_grants", "last_seen_at", "INTEGER");
+addColumn("users", "requested_at", "INTEGER");
+addColumn("residents", "collected_by", "INTEGER REFERENCES users(id)");
+db.exec("CREATE INDEX IF NOT EXISTS idx_residents_collector ON residents(collected_by)");
 
 export function audit(actorId: number | null, actor: string, action: string, detail?: string) {
   db.prepare("INSERT INTO audit_log (at, actor_id, actor, action, detail) VALUES (?,?,?,?,?)")

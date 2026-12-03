@@ -26,10 +26,10 @@ const age = (b) => { const d = new Date(b), n = new Date(); let a = n.getFullYea
 const left = (ms) => { const m = Math.floor((ms - Date.now()) / 60000); return m <= 0 ? "Expired" : `${Math.floor(m / 60)}h ${m % 60}m left`; };
 
 // ---------- auth ----------
-function show(on) { $("#login").hidden = on; $("#app").hidden = !on; }
+function show(on) { document.body.classList.toggle("authed", on); window.scrollTo(0, 0); }
 function logout() { token = null; sessionStorage.clear(); clearInterval(tick); show(false); }
 function enter(name) {
-  $("#wname").textContent = name; $("#av").textContent = initials(name); show(true); go("dashboard");
+  $("#wname").textContent = name; show(true); go("dashboard");
   clearInterval(tick); tick = setInterval(() => {
     $("#clock").textContent = new Date().toLocaleString([], { dateStyle: "full", timeStyle: "short" });
     document.querySelectorAll("[data-exp]").forEach((n) => (n.textContent = left(Number(n.dataset.exp))));
@@ -83,22 +83,24 @@ async function loadResidents() {
   residents = await api("/admin/residents");
   const sel = $("#fpurok"), cur = sel.value; sel.replaceChildren(new Option("All puroks", ""));
   [...new Set(residents.map((r) => r.purok).filter(Boolean))].sort().forEach((p) => sel.append(new Option(p, p))); sel.value = cur;
+  const fby = $("#fby"), curBy = fby.value; fby.replaceChildren(new Option("All collectors", ""));
+  [...new Set(residents.map((r) => r.collectedBy))].sort().forEach((n) => fby.append(new Option(n, n))); fby.value = curBy;
   page = 1; renderResidents();
 }
 function filtered() {
-  const q = $("#q").value.trim().toLowerCase(), p = $("#fpurok").value, s = $("#fsex").value;
-  return residents.filter((r) => (!p || r.purok === p) && (!s || r.sex === s) &&
+  const q = $("#q").value.trim().toLowerCase(), p = $("#fpurok").value, s = $("#fsex").value, c = $("#fby").value;
+  return residents.filter((r) => (!p || r.purok === p) && (!s || r.sex === s) && (!c || r.collectedBy === c) &&
     (!q || [r.fullName, r.address, r.householdNo].some((v) => (v ?? "").toLowerCase().includes(q))));
 }
 function renderResidents() {
   const list = filtered(), pages = Math.max(1, Math.ceil(list.length / PAGE)); page = Math.min(page, pages);
   const tb = $("#rows"); tb.replaceChildren();
-  if (!list.length) { const tr = el("tr"), td = el("td", "empty", "No residents found"); td.colSpan = 6; tr.append(td); tb.append(tr); }
+  if (!list.length) { const tr = el("tr"), td = el("td", "empty", "No residents found"); td.colSpan = 7; tr.append(td); tb.append(tr); }
   for (const r of list.slice((page - 1) * PAGE, page * PAGE)) {
     const tr = el("tr"), n = el("td"), who = el("div", "person");
     who.append(el("span", "avatar", initials(r.fullName)), el("span", null, r.fullName)); n.append(who); tr.append(n);
     tr.append(el("td", null, `${age(r.birthdate)} · ${r.sex === "M" ? "Male" : "Female"}`), el("td", null, [r.address, r.purok].filter(Boolean).join(" · ")),
-      el("td", null, r.householdNo ?? "—"), el("td", null, r.contactNo ?? "—"));
+      el("td", null, r.householdNo ?? "—"), el("td", null, r.contactNo ?? "—"), el("td", null, r.collectedBy));
     const a = el("td"), acts = el("div", "acts");
     const edit = el("button", "btn ghost sm", "Edit"); edit.onclick = () => openForm(r);
     const del = el("button", "btn danger sm", "Delete");
@@ -108,7 +110,7 @@ function renderResidents() {
   $("#count").textContent = `${list.length} resident${list.length === 1 ? "" : "s"}`; $("#pg").textContent = `Page ${page} of ${pages}`;
   $("#prev").disabled = page <= 1; $("#next").disabled = page >= pages;
 }
-$("#q").oninput = () => { page = 1; renderResidents(); }; $("#fpurok").onchange = $("#fsex").onchange = () => { page = 1; renderResidents(); };
+$("#q").oninput = () => { page = 1; renderResidents(); }; $("#fpurok").onchange = $("#fsex").onchange = $("#fby").onchange = () => { page = 1; renderResidents(); };
 $("#prev").onclick = () => { page--; renderResidents(); }; $("#next").onclick = () => { page++; renderResidents(); };
 $("#add").onclick = () => openForm(null);
 function openForm(r) {
@@ -131,7 +133,8 @@ async function loadTrackers() {
   if (pend.length) {
     const p = el("div", "panel"); p.append(el("h3", null, `Pending approval (${pend.length})`));
     for (const t of pend) {
-      const c = el("div", "pending-card"), info = el("div"); info.append(el("b", null, t.fullName), el("div", "muted", `@${t.username} · requested ${fmt(t.createdAt)}`));
+      const c = el("div", "pending-card"), info = el("div"); info.append(el("b", null, t.fullName), el("div", "muted", `@${t.username} · requested ${fmt(t.requestedAt ?? t.createdAt)}`));
+      if (t.reRequest) info.append(el("div", "pill pending", "Access renewal request"));
       const acts = el("div", "acts"), sel = hoursSelect(), ok = el("button", "btn ok sm", "Approve"), no = el("button", "btn ghost sm", "Reject");
       ok.onclick = () => run(async () => { await api(`/admin/trackers/${t.id}/approve`, "POST", { hours: Number(sel.value) }); toast(`${t.fullName} approved for ${sel.value}h`); loadTrackers(); });
       no.onclick = async () => { if (await confirmBox("Reject request?", `${t.fullName} will not get access.`, "Reject")) run(async () => { await api(`/admin/trackers/${t.id}/reject`, "POST"); loadTrackers(); }); };
@@ -141,25 +144,46 @@ async function loadTrackers() {
   }
   const tb = $("#trows"); tb.replaceChildren();
   if (!list.length) { const tr = el("tr"), td = el("td", "empty", "No field trackers have registered yet"); td.colSpan = 4; tr.append(td); tb.append(tr); }
-  for (const t of list) {
-    const tr = el("tr"), n = el("td"), who = el("div", "person"), nm = el("div");
+  for (const t of list.filter((x) => x.status !== "pending")) {
+    const live = !!t.accessExpiresAt, tr = el("tr"), n = el("td"), who = el("div", "person"), nm = el("div");
     nm.append(el("div", null, t.fullName), el("small", "muted", "@" + t.username)); who.append(el("span", "avatar", initials(t.fullName)), nm); n.append(who); tr.append(n);
-    const st = el("td"); st.append(el("span", "pill " + t.status, t.status)); tr.append(st);
-    const ac = el("td"); if (t.accessExpiresAt) { const s = el("span", null, left(t.accessExpiresAt)); s.dataset.exp = t.accessExpiresAt; ac.append(s, el("div", "muted", "until " + fmt(t.accessExpiresAt))); } else ac.textContent = t.status === "approved" ? "Expired – re-approve" : "—"; tr.append(ac);
-    const a = el("td"), acts = el("div", "acts");
-    if (t.status !== "pending") {
-      const sel = hoursSelect(), go = el("button", "btn sm", t.accessExpiresAt ? "Renew" : "Grant access");
-      go.onclick = () => run(async () => { await api(`/admin/trackers/${t.id}/approve`, "POST", { hours: Number(sel.value) }); toast("Access granted for " + sel.value + "h"); loadTrackers(); });
-      acts.append(sel, go);
+    const st = el("td"), label = t.status === "revoked" ? "blocked" : t.status; st.append(el("span", "pill " + (label === "blocked" ? "blocked" : t.status), label));
+    if (t.online) st.append(el("span", "pill online", "● Active now")); tr.append(st);
+    const ac = el("td");
+    if (live) { const s = el("span", null, left(t.accessExpiresAt)); s.dataset.exp = t.accessExpiresAt; ac.append(s, el("div", "muted", "until " + fmt(t.accessExpiresAt))); }
+    else ac.textContent = t.status === "approved" ? "Logged out / expired" : "No access";
+    tr.append(ac);
+    const a = el("td"), acts = el("div", "acts"), sel = hoursSelect();
+    const grant = el("button", "btn sm", t.status === "approved" ? (live ? "Re-issue" : "Grant access") : "Approve");
+    grant.title = live ? "Starts a fresh window. The tracker must sign in again." : "Give access for the selected hours";
+    grant.onclick = () => run(async () => { await api(`/admin/trackers/${t.id}/approve`, "POST", { hours: Number(sel.value) }); toast(`Access granted for ${sel.value}h`); loadTrackers(); });
+    acts.append(sel, grant);
+    if (live) {
+      const out = el("button", "btn warn sm", "Log out now");
+      out.onclick = async () => { if (await confirmBox("Log out this tracker?", `${t.fullName} is signed out immediately and the data is cleared from their phone. You can grant access again later.`, "Log out")) run(async () => { await api(`/admin/trackers/${t.id}/logout`, "POST"); toast(t.fullName + " logged out"); loadTrackers(); }); };
+      acts.append(out);
     }
-    if (t.accessExpiresAt) { const rv = el("button", "btn danger sm", "Revoke now"); rv.onclick = async () => { if (await confirmBox("Revoke access?", `${t.fullName} loses access immediately.`, "Revoke")) run(async () => { await api(`/admin/trackers/${t.id}/revoke`, "POST"); toast("Access revoked"); loadTrackers(); }); }; acts.append(rv); }
+    if (t.status === "approved") {
+      const bl = el("button", "btn danger sm", "Block");
+      bl.onclick = async () => { if (await confirmBox("Block this account?", `${t.fullName} loses access immediately and cannot sign in until you approve again.`, "Block")) run(async () => { await api(`/admin/trackers/${t.id}/revoke`, "POST"); toast(t.fullName + " blocked"); loadTrackers(); }); };
+      acts.append(bl);
+    }
     a.append(acts); tr.append(a); tb.append(tr);
   }
 }
+$("#logoutAll").onclick = async () => {
+  if (await confirmBox("Log out ALL field trackers?", "Every field tracker is signed out right now and their phones are cleared. Use this for end-of-day or an emergency.", "Log out everyone"))
+    run(async () => { const r = await api("/admin/trackers/logout-all", "POST"); toast(`${r.loggedOut} session(s) ended`); loadTrackers(); });
+};
+$("#pwtoggle").onclick = () => {
+  const i = $("#lp"), b = $("#pwtoggle"), show = i.type === "password";
+  i.type = show ? "text" : "password"; b.classList.toggle("on", show);
+  b.setAttribute("aria-label", show ? "Hide password" : "Show password"); b.title = show ? "Hide password" : "Show password"; i.focus();
+};
 async function loadAudit() {
   const list = await api("/admin/audit"), tb = $("#arows"); tb.replaceChildren();
   for (const a of list) { const tr = el("tr"); [fmt(a.at), a.actor, a.action, a.detail ?? ""].forEach((v) => tr.append(el("td", null, v))); tb.append(tr); }
 }
-setInterval(() => { if (token && !$("#t-trackers").hidden) loadTrackers().catch(() => {}); }, 20000);
+setInterval(() => { if (token && !$("#t-trackers").hidden) loadTrackers().catch(() => {}); }, 15000);
 
 if (token) enter(sessionStorage.getItem("rbi_name") || "Administrator");

@@ -36,7 +36,7 @@ class AuthInterceptor : Interceptor {
     override fun intercept(chain: Interceptor.Chain): Response {
         val req = chain.request().newBuilder().apply { Session.token?.let { header("Authorization", "Bearer $it") } }.build()
         val res = chain.proceed(req)
-        if (res.code == 401 || (res.code == 403 && res.peekBody(512).string().contains("ACCESS_EXPIRED|NOT_APPROVED".toRegex())))
+        if (res.code == 401 || (res.code == 403 && res.peekBody(512).string().contains("ACCESS_EXPIRED|NOT_APPROVED|SESSION_ENDED".toRegex())))
             Session.wipe()
         return res
     }
@@ -59,3 +59,47 @@ fun startExpiryTimer(scope: CoroutineScope, expiresAt: Long, serverTime: Long) =
 }
 ```
 Observe `Session.expired` in your root Activity and navigate to the login/"pending approval" screen.
+
+## Admin "Log out now" — wipe the phone within seconds
+When the admin logs a tracker out or blocks them, the server refuses the next request. To make the phone react quickly
+(instead of waiting for the user to tap something), poll the heartbeat every 30 seconds while the app is open:
+
+```kotlin
+// RbiApi:  @GET("field/ping") suspend fun ping(): Response<Unit>
+fun startHeartbeat(scope: CoroutineScope, api: RbiApi) = scope.launch {
+    while (isActive) {
+        delay(30_000)
+        runCatching { api.ping() }   // AuthInterceptor wipes data on 401/403 (ACCESS_EXPIRED, NOT_APPROVED, SESSION_ENDED)
+    }
+}
+```
+The admin portal shows "● Active now" for trackers whose app pinged in the last 90 seconds.
+Codes: `ACCESS_EXPIRED` = window ended or admin logged you out · `NOT_APPROVED` = blocked · `SESSION_ENDED` = old token after a re-issue (sign in again).
+
+## Collecting data & requesting access again (v3)
+**Field trackers now collect records and see ONLY their own.** The server enforces this (`collected_by`); the app cannot
+list or edit anyone else's records. Admin sees everything and who collected each record. Trackers cannot delete.
+
+```kotlin
+// RbiApi additions
+@POST("field/residents")      suspend fun addResident(@Body r: ResidentInput): Response<Map<String, Long>>
+@PUT("field/residents/{id}")  suspend fun updateResident(@Path("id") id: Long, @Body r: ResidentInput): Response<Unit>   // own records only
+@POST("auth/request-access")  suspend fun requestAccess(@Body b: LoginReq): Response<Map<String, String>>
+
+data class ResidentInput(val fullName: String, val birthdate: String /*yyyy-MM-dd*/, val sex: String /*M|F*/, val address: String,
+    val purok: String? = null, val householdNo: String? = null, val contactNo: String? = null,
+    val civilStatus: String? = null, val notes: String? = null)
+```
+
+**"Request access again" button.** When login returns `403 ACCESS_EXPIRED` (window ended or admin logged you out), show a screen with
+a *Request access again* button that calls `requestAccess(LoginReq(username, password))`. The request appears in the admin's
+Pending queue (tagged "Access renewal request"). Once approved, the tracker signs in normally. A blocked/rejected account gets
+`NOT_APPROVED` and cannot re-request.
+
+Save new records straight to the server. If the phone is offline, queue them **in memory only** and warn the user: nothing may be
+written to disk.
+
+## Usernames are case-sensitive (v4)
+`pedro` and `Pedro` are different when signing in, and `admin`/`Admin`/`ADMIN` are all rejected for the admin account. On the login screen use
+`android:inputType="textNoSuggestions"` (and no auto-capitalize) so the keyboard doesn't change the case. Sign-in and request-access are limited to
+10 failed attempts per 15 minutes per IP (`429`, "Too many failed attempts"). Show that message to the user.

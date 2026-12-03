@@ -1,31 +1,36 @@
 <!doctype html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>RBI Admin · Registry of Barangay Inhabitants</title><link rel="stylesheet" href="style.css"></head>
+<link rel="icon" href="logo.png" type="image/png">
+<title>RBI Admin · Registry of Barangay Inhabitants</title><link rel="stylesheet" href="style.css?v=3"></head>
 <body>
 <div id="login" class="login">
   <div class="login-art"><div><h1>Registry of<br>Barangay Inhabitants</h1><p>Secure administration console.<br>Authorized personnel only.</p></div></div>
   <form class="login-form" id="lform">
     <h2>Admin sign in</h2>
-    <label>Username<input id="lu" autocomplete="username" required></label>
-    <label>Password<input id="lp" type="password" autocomplete="current-password" required></label>
+    <label>Username<input id="lu" autocomplete="username" autocapitalize="none" autocorrect="off" spellcheck="false" required></label>
+    <label>Password<div class="pw"><input id="lp" type="password" autocomplete="current-password" required>
+      <button type="button" id="pwtoggle" class="eye" aria-label="Show password" title="Show password">
+        <svg class="open" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8S1 12 1 12z"/><circle cx="12" cy="12" r="3"/></svg>
+        <svg class="off" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M17.94 17.94A10.9 10.9 0 0 1 12 20C5 20 1 12 1 12a18.5 18.5 0 0 1 5.06-5.94M9.9 4.24A9.1 9.1 0 0 1 12 4c7 0 11 8 11 8a18.5 18.5 0 0 1-2.16 3.19M1 1l22 22"/><path d="M14.12 14.12a3 3 0 1 1-4.24-4.24"/></svg>
+      </button></div></label>
     <p id="lerr" class="err"></p><button class="btn" type="submit">Sign in</button>
   </form>
 </div>
 
-<div id="app" class="shell" hidden>
+<div id="app" class="shell">
   <aside class="side">
-    <div class="brand"><span class="logo">R</span><div><b>RBI Admin</b><small>Barangay Registry</small></div></div>
+    <div class="brand"><img class="logo-img" src="logo.png" alt="Barangay Cogon seal"><div><b>RBI Admin</b><small>Barangay Registry</small></div></div>
     <nav id="nav">
       <button data-tab="dashboard" class="on">Dashboard</button>
       <button data-tab="residents">Residents</button>
       <button data-tab="trackers">Field Trackers <span id="pend" class="badge" hidden></span></button>
       <button data-tab="audit">Audit Log</button>
     </nav>
-    <div class="side-foot"><div class="who"><span class="avatar" id="av">A</span><div><b id="wname">Administrator</b><small>Full access</small></div></div>
+    <div class="side-foot"><div class="who"><img class="logo-img" src="logo.png" alt=""><div><b id="wname">Administrator</b><small>Full access</small></div></div>
       <button id="logout" class="btn ghost full">Sign out</button></div>
   </aside>
   <main class="main">
-    <div class="top"><h1 id="title">Dashboard</h1><span id="clock" class="muted"></span></div>
+    <div class="top"><div><h1 id="title">Dashboard</h1><p id="clock" class="muted"></p></div></div>
 
     <section id="t-dashboard">
       <div class="stats" id="stats"></div>
@@ -40,15 +45,17 @@
       <div class="bar">
         <input id="q" placeholder="Search name, address or household no." class="grow">
         <select id="fpurok"><option value="">All puroks</option></select>
+        <select id="fby"><option value="">All collectors</option></select>
         <select id="fsex"><option value="">All sexes</option><option value="M">Male</option><option value="F">Female</option></select>
         <button id="add" class="btn">+ Add resident</button>
       </div>
-      <div class="panel flush"><div class="scroll"><table><thead><tr><th>Resident</th><th>Age / Sex</th><th>Address</th><th>Household</th><th>Contact</th><th></th></tr></thead><tbody id="rows"></tbody></table></div>
+      <div class="panel flush"><div class="scroll"><table><thead><tr><th>Resident</th><th>Age / Sex</th><th>Address</th><th>Household</th><th>Contact</th><th>Collected by</th><th></th></tr></thead><tbody id="rows"></tbody></table></div>
         <div class="pager"><span id="count" class="muted"></span><div><button id="prev" class="btn ghost sm">Prev</button> <span id="pg" class="muted"></span> <button id="next" class="btn ghost sm">Next</button></div></div></div>
     </section>
 
     <section id="t-trackers" hidden>
       <div id="pendingBox"></div>
+      <div class="bar end"><button id="logoutAll" class="btn ghost">Log out all trackers</button></div>
       <div class="panel flush"><div class="scroll"><table><thead><tr><th>Field tracker</th><th>Status</th><th>Access</th><th>Actions</th></tr></thead><tbody id="trows"></tbody></table></div></div>
     </section>
 
@@ -72,5 +79,5 @@
 </form></dialog>
 <dialog id="cdlg"><h2 id="ctitle"></h2><p id="cmsg" class="muted"></p><menu><button id="cno" class="btn ghost">Cancel</button><button id="cyes" class="btn danger">Confirm</button></menu></dialog>
 <div id="toast" class="toast" hidden></div>
-<script src="app.js" type="module"></script>
+<script src="app.js?v=3" type="module"></script>
 </body></html>
