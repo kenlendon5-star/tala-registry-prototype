@@ -11,7 +11,7 @@ app.disable("x-powered-by");
 app.use(helmet({ contentSecurityPolicy: { directives: { "default-src": ["'self'"], "script-src": ["'self'"], "style-src": ["'self'"] } } }));
 app.use(express.json({ limit: "100kb" }));
 app.use("/api", api);
-app.use(express.static("public"));
+app.use(express.static("public", { etag: false, setHeaders: (res) => res.set("Cache-Control", "no-store") }));
 
 app.use((err: unknown, _req: express.Request, res: express.Response, _next: express.NextFunction) => {
   if (err instanceof ZodError) return res.status(400).json({ error: "Validation failed", issues: err.issues.map(i => `${i.path.join(".")}: ${i.message}`) });
