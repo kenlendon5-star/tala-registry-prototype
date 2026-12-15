@@ -62,6 +62,8 @@ const addColumn = (table: string, column: string, def: string) => {
 addColumn("access_grants", "last_seen_at", "INTEGER");
 addColumn("users", "requested_at", "INTEGER");
 addColumn("residents", "collected_by", "INTEGER REFERENCES users(id)");
+addColumn("residents", "alias", "TEXT");
+for (const col of ["is_pwd", "in_school", "medical_aid", "financial_aid", "food_aid"]) addColumn("residents", col, "INTEGER NOT NULL DEFAULT 0");
 db.exec("CREATE INDEX IF NOT EXISTS idx_residents_collector ON residents(collected_by)");
 
 export function audit(actorId: number | null, actor: string, action: string, detail?: string) {

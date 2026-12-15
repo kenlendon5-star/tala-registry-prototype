@@ -4,7 +4,7 @@
 <title>RBI Admin · Registry of Barangay Inhabitants</title><link rel="stylesheet" href="style.css?v=3"></head>
 <body>
 <div id="login" class="login">
-  <div class="login-art"><div><h1>Registry of<br>Barangay Inhabitants</h1><p>Secure administration console.<br>Authorized personnel only.</p></div></div>
+  <div class="login-art"><div><img class="art-logo" src="logo.png" alt="Barangay Cogon seal"><h1>Registry of<br>Barangay Inhabitants</h1><p>Secure administration console.<br>Authorized personnel only.</p></div></div>
   <form class="login-form" id="lform">
     <h2>Admin sign in</h2>
     <label>Username<input id="lu" autocomplete="username" autocapitalize="none" autocorrect="off" spellcheck="false" required></label>
@@ -26,7 +26,7 @@
       <button data-tab="trackers">Field Trackers <span id="pend" class="badge" hidden></span></button>
       <button data-tab="audit">Audit Log</button>
     </nav>
-    <div class="side-foot"><div class="who"><img class="logo-img" src="logo.png" alt=""><div><b id="wname">Administrator</b><small>Full access</small></div></div>
+    <div class="side-foot"><div class="who"><span class="dot"></span><b>Full access</b></div>
       <button id="logout" class="btn ghost full">Sign out</button></div>
   </aside>
   <main class="main">
@@ -34,19 +34,22 @@
 
     <section id="t-dashboard">
       <div class="stats" id="stats"></div>
-      <div class="grid2">
-        <div class="panel"><h3>Residents by age group</h3><div id="ageBars"></div></div>
-        <div class="panel"><h3>Residents by purok</h3><div id="purokBars"></div></div>
+      <div class="pies">
+        <div class="panel"><h3>Age groups</h3><div id="pieAge"></div></div>
+        <div class="panel"><h3>Persons with disability (PWD)</h3><div id="piePwd"></div></div>
+        <div class="panel"><h3>School status</h3><div id="pieSchool"></div></div>
+        <div class="panel"><h3>Assistance received</h3><p class="muted cap">Residents receiving each type. One resident can receive more than one.</p><div id="pieAid"></div></div>
       </div>
+      <div class="panel"><h3>Resident by purok</h3><div id="purokPie"></div></div>
       <div class="panel"><h3>Recent activity</h3><div class="scroll"><table><tbody id="recent"></tbody></table></div></div>
     </section>
 
     <section id="t-residents" hidden>
       <div class="bar">
         <input id="q" placeholder="Search name, address or household no." class="grow">
-        <select id="fpurok"><option value="">All puroks</option></select>
-        <select id="fby"><option value="">All collectors</option></select>
-        <select id="fsex"><option value="">All sexes</option><option value="M">Male</option><option value="F">Female</option></select>
+        <select id="fpurok"><option value="">All purok</option></select>
+        <select id="fby"><option value="">All collector</option></select>
+        <select id="fsex"><option value="">All sex</option><option value="M">Male</option><option value="F">Female</option></select>
         <button id="add" class="btn">+ Add resident</button>
       </div>
       <div class="panel flush"><div class="scroll"><table><thead><tr><th>Resident</th><th>Age / Sex</th><th>Address</th><th>Household</th><th>Contact</th><th>Collected by</th><th></th></tr></thead><tbody id="rows"></tbody></table></div>
@@ -67,13 +70,21 @@
 
 <dialog id="dlg"><form id="rf">
   <h2 id="dt">Resident</h2>
-  <label>Full name<input name="fullName" required></label>
+  <div class="two"><label>Full name<input name="fullName" required></label>
+  <label>Alias / nickname<input name="alias" maxlength="60" placeholder="Optional"></label></div>
   <div class="two"><label>Birthdate<input name="birthdate" type="date" required></label>
-  <label>Sex<select name="sex"><option value="M">Male</option><option value="F">Female</option></select></label></div>
+  <label>Sex<select name="sex" required><option value="">Select sex</option><option value="M">Male</option><option value="F">Female</option></select></label></div>
   <label>Address<input name="address" required></label>
-  <div class="two"><label>Purok<input name="purok"></label><label>Household no.<input name="householdNo"></label></div>
-  <div class="two"><label>Contact no.<input name="contactNo"></label><label>Civil status<input name="civilStatus"></label></div>
-  <label>Notes<textarea name="notes" rows="2"></textarea></label>
+  <div class="two"><label>Purok<select name="purok"><option value="">Select purok</option></select></label><label>Household no.<input name="householdNo"></label></div>
+  <div class="two"><label>Contact no.<input name="contactNo"></label><label>Civil status<select name="civilStatus"><option value="">Select civil status</option><option>Single</option><option>Married</option><option>Widow/Widower</option><option>Separated</option></select></label></div>
+  <p class="sub">Classification &amp; assistance</p>
+  <div class="checks">
+    <label class="chk"><input type="checkbox" name="isPwd"> PWD</label>
+    <label class="chk"><input type="checkbox" name="inSchool"> Currently in school</label>
+    <label class="chk"><input type="checkbox" name="medicalAid"> Medical assistance</label>
+    <label class="chk"><input type="checkbox" name="financialAid"> Financial assistance</label>
+    <label class="chk"><input type="checkbox" name="foodAid"> Food assistance</label>
+  </div>
   <p id="derr" class="err"></p>
   <menu><button type="button" id="dcancel" class="btn ghost">Cancel</button><button type="submit" class="btn">Save</button></menu>
 </form></dialog>

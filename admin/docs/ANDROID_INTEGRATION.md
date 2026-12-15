@@ -14,7 +14,8 @@ Emulator reaches your PC at `http://10.0.2.2:3000/api/`. For real devices deploy
 data class LoginReq(val username: String, val password: String)
 data class LoginRes(val token: String, val role: String, val name: String, val accessExpiresAt: Long?)
 data class Resident(val id: Long, val fullName: String, val birthdate: String, val sex: String, val address: String,
-    val purok: String?, val householdNo: String?, val contactNo: String?, val civilStatus: String?, val notes: String?)
+    val purok: String?, val householdNo: String?, val contactNo: String?, val civilStatus: String?, val alias: String?,
+    val isPwd: Boolean, val inSchool: Boolean, val medicalAid: Boolean, val financialAid: Boolean, val foodAid: Boolean)
 data class FieldRes(val accessExpiresAt: Long, val serverTime: Long, val residents: List<Resident>)
 
 interface RbiApi {
@@ -88,7 +89,9 @@ list or edit anyone else's records. Admin sees everything and who collected each
 
 data class ResidentInput(val fullName: String, val birthdate: String /*yyyy-MM-dd*/, val sex: String /*M|F*/, val address: String,
     val purok: String? = null, val householdNo: String? = null, val contactNo: String? = null,
-    val civilStatus: String? = null, val notes: String? = null)
+    val civilStatus: String? = null /* Single | Married | Widow/Widower | Separated */, val alias: String? = null,
+    val isPwd: Boolean = false, val inSchool: Boolean = false,
+    val medicalAid: Boolean = false, val financialAid: Boolean = false, val foodAid: Boolean = false)
 ```
 
 **"Request access again" button.** When login returns `403 ACCESS_EXPIRED` (window ended or admin logged you out), show a screen with
@@ -103,3 +106,15 @@ written to disk.
 `pedro` and `Pedro` are different when signing in, and `admin`/`Admin`/`ADMIN` are all rejected for the admin account. On the login screen use
 `android:inputType="textNoSuggestions"` (and no auto-capitalize) so the keyboard doesn't change the case. Sign-in and request-access are limited to
 10 failed attempts per 15 minutes per IP (`429`, "Too many failed attempts"). Show that message to the user.
+
+## Dashboard fields (v6)
+Each resident now carries `isPwd`, `inSchool`, `medicalAid`, `financialAid`, `foodAid` (all boolean, default `false` if the app doesn't send them).
+Add a checkbox/switch for each to the app's "add resident" screen; the admin dashboard builds its pie charts from them.
+
+## Form fields (v7)
+`notes` was removed. New optional `alias` (nickname). `sex` is `"M"` or `"F"` (show a dropdown: Male / Female, no default).
+`civilStatus` must be exactly one of `Single`, `Married`, `Widow/Widower`, `Separated` (or omitted); anything else returns `400`.
+
+## Purok list (v8)
+`purok` must be exactly one of: `Chrysanthemum`, `Jasmin`, `Ilang-Ilang`, `Sampaguita`, `Dama de Noche`, `Dahlia`, `Rosal` (or omitted).
+Show it as a dropdown; any other value returns `400`.

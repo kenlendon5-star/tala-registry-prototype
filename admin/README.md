@@ -25,3 +25,5 @@ Requires Node 20+. The admin account is created from `.env` on first start.
 - Deploy behind HTTPS (Caddy / Nginx / Render / Railway). Never expose plain HTTP.
 - Back up `data/rbi.db`. Move to PostgreSQL if more than one admin server is needed.
 - Review obligations under the Philippine **Data Privacy Act (RA 10173)** with the barangay's data protection officer.
+
+See `docs/PROJECT_RULES.md` for the agreed design and access rules.

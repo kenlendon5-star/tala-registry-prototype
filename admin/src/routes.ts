@@ -84,28 +84,51 @@ api.get("/auth/me", requireAuth, (req, res) => {
 });
 
 // ---------- RESIDENT SCHEMA ----------
+/** Official purok list. The admin form, filters and Android app must use these exact names. */
+const PUROKS = ["Chrysanthemum", "Jasmin", "Ilang-Ilang", "Sampaguita", "Dama de Noche", "Dahlia", "Rosal"] as const;
 const residentSchema = z.object({
   fullName: z.string().trim().min(2).max(120),
   birthdate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
   sex: z.enum(["M", "F"]),
   address: z.string().trim().min(2).max(200),
-  purok: z.string().trim().max(50).optional().nullable(),
+  purok: z.enum(PUROKS).optional().nullable(),
   householdNo: z.string().trim().max(50).optional().nullable(),
   contactNo: z.string().trim().max(30).optional().nullable(),
-  civilStatus: z.string().trim().max(30).optional().nullable(),
-  notes: z.string().trim().max(500).optional().nullable(),
+  civilStatus: z.enum(["Single", "Married", "Widow/Widower", "Separated"]).optional().nullable(),
+  alias: z.string().trim().max(60).optional().nullable(),
+  isPwd: z.boolean().default(false),
+  inSchool: z.boolean().default(false),
+  medicalAid: z.boolean().default(false),
+  financialAid: z.boolean().default(false),
+  foodAid: z.boolean().default(false),
 });
 const toDto = (r: any) => ({ id: r.id, fullName: r.full_name, birthdate: r.birthdate, sex: r.sex, address: r.address,
-  purok: r.purok, householdNo: r.household_no, contactNo: r.contact_no, civilStatus: r.civil_status, notes: r.notes, updatedAt: r.updated_at,
+  purok: r.purok, householdNo: r.household_no, contactNo: r.contact_no, civilStatus: r.civil_status, alias: r.alias ?? null, updatedAt: r.updated_at,
+  isPwd: !!r.is_pwd, inSchool: !!r.in_school, medicalAid: !!r.medical_aid, financialAid: !!r.financial_aid, foodAid: !!r.food_aid,
   collectedById: r.collected_by ?? null, collectedBy: r.collected_by ? r.collector : "Admin" });
 /** collectorId set => only that tracker's own records (field trackers never get the full registry). */
 const search = (q: unknown, collectorId?: number) => {
   const term = `%${String(q ?? "").trim()}%`;
   const own = collectorId ? " AND r.collected_by = ?" : "";
-  const args: any[] = [term, term, term]; if (collectorId) args.push(collectorId);
+  const args: any[] = [term, term, term, term]; if (collectorId) args.push(collectorId);
   return db.prepare(`SELECT r.*, u.full_name AS collector FROM residents r LEFT JOIN users u ON u.id = r.collected_by
-    WHERE (r.full_name LIKE ? OR r.address LIKE ? OR r.household_no LIKE ?)${own} ORDER BY r.full_name LIMIT 500`).all(...args).map(toDto);
+    WHERE (r.full_name LIKE ? OR r.alias LIKE ? OR r.address LIKE ? OR r.household_no LIKE ?)${own} ORDER BY r.full_name LIMIT 500`).all(...args).map(toDto);
 };
+
+// One place that writes residents, used by BOTH admin and field-tracker routes so the two can never drift apart.
+const RESIDENT_COLS = "full_name,birthdate,sex,address,purok,household_no,contact_no,civil_status,is_pwd,in_school,medical_aid,financial_aid,food_aid,alias";
+type ResidentInput = z.infer<typeof residentSchema>;
+const residentValues = (b: ResidentInput) => [b.fullName, b.birthdate, b.sex, b.address, b.purok ?? null, b.householdNo ?? null, b.contactNo ?? null,
+  b.civilStatus ?? null, Number(b.isPwd), Number(b.inSchool), Number(b.medicalAid), Number(b.financialAid), Number(b.foodAid), b.alias ?? null];
+const insertResident = (b: ResidentInput, collectedBy: number | null) => {
+  const now = Date.now();
+  return db.prepare(`INSERT INTO residents (${RESIDENT_COLS},created_at,updated_at,collected_by) VALUES (${RESIDENT_COLS.split(",").map(() => "?").join(",")},?,?,?)`)
+    .run(...residentValues(b), now, now, collectedBy);
+};
+/** collectorId set => the update only applies if that tracker collected the record. */
+const updateResident = (id: number, b: ResidentInput, collectorId?: number) =>
+  db.prepare(`UPDATE residents SET ${RESIDENT_COLS.split(",").map((c) => `${c}=?`).join(",")},updated_at=? WHERE id=?${collectorId ? " AND collected_by=?" : ""}`)
+    .run(...residentValues(b), Date.now(), id, ...(collectorId ? [collectorId] : []));
 
 // ---------- ADMIN ----------
 const admin = Router();
@@ -114,17 +137,13 @@ admin.use(requireAuth, requireAdmin);
 admin.get("/residents", (req, res) => res.json(search(req.query.q)));
 
 admin.post("/residents", (req, res) => {
-  const b = residentSchema.parse(req.body); const now = Date.now();
-  const r = db.prepare(`INSERT INTO residents (full_name,birthdate,sex,address,purok,household_no,contact_no,civil_status,notes,created_at,updated_at)
-    VALUES (?,?,?,?,?,?,?,?,?,?,?)`).run(b.fullName, b.birthdate, b.sex, b.address, b.purok ?? null, b.householdNo ?? null, b.contactNo ?? null, b.civilStatus ?? null, b.notes ?? null, now, now);
+  const b = residentSchema.parse(req.body); const r = insertResident(b, null);
   audit(me(req).id, me(req).username, "resident.create", `#${r.lastInsertRowid} ${b.fullName}`);
   res.status(201).json({ id: r.lastInsertRowid });
 });
 
 admin.put("/residents/:id", (req, res) => {
-  const id = idParam(req.params.id); const b = residentSchema.parse(req.body);
-  const r = db.prepare(`UPDATE residents SET full_name=?,birthdate=?,sex=?,address=?,purok=?,household_no=?,contact_no=?,civil_status=?,notes=?,updated_at=? WHERE id=?`)
-    .run(b.fullName, b.birthdate, b.sex, b.address, b.purok ?? null, b.householdNo ?? null, b.contactNo ?? null, b.civilStatus ?? null, b.notes ?? null, Date.now(), id);
+  const id = idParam(req.params.id); const r = updateResident(id, residentSchema.parse(req.body));
   if (!r.changes) return res.status(404).json({ error: "Resident not found" });
   audit(me(req).id, me(req).username, "resident.update", `#${id}`);
   res.json({ ok: true });
@@ -189,7 +208,7 @@ for (const [path, status, action] of [["reject", "rejected", "tracker.reject"], 
 }
 
 admin.get("/stats", (_req, res) => {
-  const rs = db.prepare("SELECT birthdate, sex, purok, household_no FROM residents").all() as any[];
+  const rs = db.prepare("SELECT birthdate, sex, purok, household_no, is_pwd, in_school, medical_aid, financial_aid, food_aid FROM residents").all() as any[];
   const now = new Date(); const ages = { minor: 0, adult: 0, senior: 0 };
   const puroks: Record<string, number> = {}; const households = new Set<string>();
   for (const r of rs) {
@@ -203,6 +222,9 @@ admin.get("/stats", (_req, res) => {
   res.json({
     residents: rs.length, male: rs.filter(r => r.sex === "M").length, female: rs.filter(r => r.sex === "F").length,
     households: households.size, ages, puroks,
+    pwd: { yes: rs.filter(r => r.is_pwd).length, no: rs.filter(r => !r.is_pwd).length },
+    school: { in: rs.filter(r => r.in_school).length, out: rs.filter(r => !r.in_school).length },
+    aid: { medical: rs.filter(r => r.medical_aid).length, financial: rs.filter(r => r.financial_aid).length, food: rs.filter(r => r.food_aid).length },
     pendingTrackers: count("SELECT COUNT(*) n FROM users WHERE role='tracker' AND status='pending'"),
     activeTrackers: count("SELECT COUNT(DISTINCT user_id) n FROM access_grants WHERE revoked_at IS NULL AND expires_at > ?", Date.now()),
     recent: db.prepare("SELECT at, actor, action, detail FROM audit_log ORDER BY id DESC LIMIT 8").all(),
@@ -224,17 +246,13 @@ field.get("/residents", (req, res) => {
 });
 
 field.post("/residents", (req, res) => {
-  const u = me(req); const b = residentSchema.parse(req.body); const now = Date.now();
-  const r = db.prepare(`INSERT INTO residents (full_name,birthdate,sex,address,purok,household_no,contact_no,civil_status,notes,created_at,updated_at,collected_by)
-    VALUES (?,?,?,?,?,?,?,?,?,?,?,?)`).run(b.fullName, b.birthdate, b.sex, b.address, b.purok ?? null, b.householdNo ?? null, b.contactNo ?? null, b.civilStatus ?? null, b.notes ?? null, now, now, u.id);
+  const u = me(req); const b = residentSchema.parse(req.body); const r = insertResident(b, u.id);
   audit(u.id, u.username, "field.create", `#${r.lastInsertRowid} ${b.fullName}`);
   res.status(201).json({ id: r.lastInsertRowid });
 });
 
 field.put("/residents/:id", (req, res) => {
-  const u = me(req); const id = idParam(req.params.id); const b = residentSchema.parse(req.body);
-  const r = db.prepare(`UPDATE residents SET full_name=?,birthdate=?,sex=?,address=?,purok=?,household_no=?,contact_no=?,civil_status=?,notes=?,updated_at=? WHERE id=? AND collected_by=?`)
-    .run(b.fullName, b.birthdate, b.sex, b.address, b.purok ?? null, b.householdNo ?? null, b.contactNo ?? null, b.civilStatus ?? null, b.notes ?? null, Date.now(), id, u.id);
+  const u = me(req); const id = idParam(req.params.id); const r = updateResident(id, residentSchema.parse(req.body), u.id);
   if (!r.changes) return res.status(404).json({ error: "Record not found" }); // also hides other people's records
   audit(u.id, u.username, "field.update", `#${id}`);
   res.json({ ok: true });
